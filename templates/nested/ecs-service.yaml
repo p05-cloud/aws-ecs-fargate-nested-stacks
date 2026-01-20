@@ -1,0 +1,127 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: ECS Fargate Service with ALB integration
+
+Parameters:
+  ClusterName:
+    Type: String
+    Description: Name of the ECS Cluster
+
+  ServiceName:
+    Type: String
+    Description: Name of the ECS Service
+
+  TaskDefinition:
+    Type: String
+    Description: ARN of the ECS Task Definition
+
+  ContainerPort:
+    Type: Number
+    MinValue: 1
+    MaxValue: 65535
+    Description: Port the container listens on
+
+  Subnet1:
+    Type: AWS::EC2::Subnet::Id
+    Description: First subnet for ECS tasks
+
+  Subnet2:
+    Type: AWS::EC2::Subnet::Id
+    Description: Second subnet for ECS tasks
+
+  SecurityGroup:
+    Type: AWS::EC2::SecurityGroup::Id
+    Description: Security group for ECS tasks
+
+  TargetGroup:
+    Type: String
+    Description: ARN of the ALB Target Group
+
+  DesiredCount:
+    Type: Number
+    Default: 1
+    MinValue: 0
+    Description: Initial number of tasks to run
+
+  AssignPublicIp:
+    Type: String
+    Default: DISABLED
+    AllowedValues:
+      - ENABLED
+      - DISABLED
+    Description: Whether to assign public IP to tasks
+
+  DeploymentMinHealthyPercent:
+    Type: Number
+    Default: 100
+    MinValue: 0
+    MaxValue: 200
+    Description: Minimum healthy percent during deployment
+
+  DeploymentMaxPercent:
+    Type: Number
+    Default: 200
+    MinValue: 100
+    MaxValue: 200
+    Description: Maximum percent during deployment
+
+  EnableExecuteCommand:
+    Type: String
+    Default: "false"
+    AllowedValues:
+      - "true"
+      - "false"
+    Description: Enable ECS Exec for debugging
+
+Conditions:
+  ExecuteCommandEnabled: !Equals [!Ref EnableExecuteCommand, "true"]
+
+Resources:
+  ECSService:
+    Type: AWS::ECS::Service
+    Properties:
+      ServiceName: !Ref ServiceName
+      Cluster: !Ref ClusterName
+      LaunchType: FARGATE
+      PlatformVersion: LATEST
+      DesiredCount: !Ref DesiredCount
+      TaskDefinition: !Ref TaskDefinition
+      EnableExecuteCommand: !If [ExecuteCommandEnabled, true, false]
+      NetworkConfiguration:
+        AwsvpcConfiguration:
+          Subnets:
+            - !Ref Subnet1
+            - !Ref Subnet2
+          AssignPublicIp: !Ref AssignPublicIp
+          SecurityGroups:
+            - !Ref SecurityGroup
+      LoadBalancers:
+        - TargetGroupArn: !Ref TargetGroup
+          ContainerName: !Ref ServiceName
+          ContainerPort: !Ref ContainerPort
+      DeploymentConfiguration:
+        MinimumHealthyPercent: !Ref DeploymentMinHealthyPercent
+        MaximumPercent: !Ref DeploymentMaxPercent
+        DeploymentCircuitBreaker:
+          Enable: true
+          Rollback: true
+      HealthCheckGracePeriodSeconds: 60
+      PropagateTags: SERVICE
+      EnableECSManagedTags: true
+      Tags:
+        - Key: Service
+          Value: !Ref ServiceName
+        - Key: ManagedBy
+          Value: CloudFormation
+
+Outputs:
+  ECSServiceName:
+    Description: Name of the ECS Service
+    Value: !Ref ECSService
+    Export:
+      Name: !Sub "${AWS::StackName}-ECSServiceName"
+
+  ECSServiceArn:
+    Description: ARN of the ECS Service
+    Value: !Ref ECSService
+    Export:
+      Name: !Sub "${AWS::StackName}-ECSServiceArn"

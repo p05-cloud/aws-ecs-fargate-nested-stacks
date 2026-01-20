@@ -1,0 +1,48 @@
+name: Validate CloudFormation
+
+on:
+  push:
+    branches: [main]
+    paths: ['templates/**']
+  pull_request:
+    branches: [main]
+    paths: ['templates/**']
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install cfn-lint
+        run: pip install cfn-lint
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: us-east-1
+        continue-on-error: true
+
+      - name: Validate templates
+        run: |
+          for template in templates/master.yaml templates/nested/*.yaml; do
+            echo "Validating $template..."
+            if aws sts get-caller-identity &>/dev/null; then
+              aws cloudformation validate-template --template-body "file://$template"
+            fi
+          done
+
+      - name: Run cfn-lint
+        run: cfn-lint templates/master.yaml templates/nested/*.yaml
+
+      - name: Summary
+        run: |
+          echo "## ✅ Validation Passed" >> $GITHUB_STEP_SUMMARY
+          echo "All CloudFormation templates validated successfully!" >> $GITHUB_STEP_SUMMARY

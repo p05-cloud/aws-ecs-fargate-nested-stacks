@@ -1,0 +1,373 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >
+  ECS Fargate Service - Master Stack
+  Orchestrates nested stacks for ECR, Task Definition, ALB Target Group,
+  ALB Listener Rule, ECS Service, Auto Scaling, and CloudWatch Alarms.
+
+Metadata:
+  AWS::CloudFormation::Interface:
+    ParameterGroups:
+      - Label:
+          default: "Template Configuration"
+        Parameters:
+          - TemplateS3Bucket
+          - TemplateS3Prefix
+      - Label:
+          default: "ECS Configuration"
+        Parameters:
+          - ClusterName
+          - ServiceName
+          - ServiceCPU
+          - ServiceMemory
+          - ContainerPort
+          - DesiredCount
+      - Label:
+          default: "Container Image"
+        Parameters:
+          - RepositoryName
+          - CustomImage
+          - EnvFileS3Arn
+      - Label:
+          default: "IAM Configuration"
+        Parameters:
+          - TaskRoleArn
+          - ExecutionRoleArn
+          - AutoScalingRoleArn
+      - Label:
+          default: "Networking"
+        Parameters:
+          - VpcId
+          - Subnet1
+          - Subnet2
+          - SecurityGroup
+      - Label:
+          default: "Load Balancer"
+        Parameters:
+          - Existing443ListenerArn
+          - TargetGroupName
+          - HealthCheckPath
+          - ServicePathPattern
+          - ServiceHeaderValue
+          - ListenerRulePriority
+      - Label:
+          default: "Auto Scaling"
+        Parameters:
+          - MinCapacity
+          - MaxCapacity
+          - TargetValue
+          - ScaleInCooldown
+          - ScaleOutCooldown
+      - Label:
+          default: "Monitoring"
+        Parameters:
+          - CustomAlarmName
+          - SNSARN
+
+Parameters:
+  # Template Configuration
+  TemplateS3Bucket:
+    Type: String
+    Description: S3 bucket containing nested stack templates
+    AllowedPattern: ^[a-z0-9][a-z0-9.-]*[a-z0-9]$
+    ConstraintDescription: Must be a valid S3 bucket name
+
+  TemplateS3Prefix:
+    Type: String
+    Default: "templates/nested"
+    Description: S3 prefix (folder path) for nested templates
+
+  # ECS Configuration
+  ClusterName:
+    Type: String
+    Description: Name of the ECS Cluster
+
+  ServiceName:
+    Type: String
+    Description: Name of the ECS Service
+    AllowedPattern: ^[a-zA-Z][a-zA-Z0-9-]*$
+    MaxLength: 255
+
+  ServiceCPU:
+    Type: Number
+    Default: 256
+    AllowedValues: [256, 512, 1024, 2048, 4096]
+    Description: CPU units for the task (1024 = 1 vCPU)
+
+  ServiceMemory:
+    Type: Number
+    Default: 512
+    AllowedValues: [512, 1024, 2048, 3072, 4096, 5120, 6144, 7168, 8192]
+    Description: Memory (MB) for the task
+
+  ContainerPort:
+    Type: Number
+    Default: 80
+    Description: Port exposed by the container
+
+  DesiredCount:
+    Type: Number
+    Default: 1
+    MinValue: 0
+    Description: Initial number of tasks to run
+
+  # Container Image
+  RepositoryName:
+    Type: String
+    Description: Name of the ECR repository to create
+
+  CustomImage:
+    Type: String
+    Default: ""
+    Description: Optional custom image URI (overrides ECR repository)
+
+  EnvFileS3Arn:
+    Type: String
+    Default: ""
+    Description: Optional S3 ARN for environment file (.env)
+
+  # IAM Configuration
+  TaskRoleArn:
+    Type: String
+    Description: ARN of IAM role for task (application permissions)
+
+  ExecutionRoleArn:
+    Type: String
+    Description: ARN of IAM role for task execution (ECR pull, logs)
+
+  AutoScalingRoleArn:
+    Type: String
+    Description: ARN of IAM role for Auto Scaling
+
+  # Networking
+  VpcId:
+    Type: AWS::EC2::VPC::Id
+    Description: VPC for the ECS service
+
+  Subnet1:
+    Type: AWS::EC2::Subnet::Id
+    Description: First subnet for ECS tasks
+
+  Subnet2:
+    Type: AWS::EC2::Subnet::Id
+    Description: Second subnet for ECS tasks
+
+  SecurityGroup:
+    Type: AWS::EC2::SecurityGroup::Id
+    Description: Security group for ECS tasks
+
+  # Load Balancer
+  Existing443ListenerArn:
+    Type: String
+    Description: ARN of the existing HTTPS (443) listener
+
+  TargetGroupName:
+    Type: String
+    Description: Name for the ALB Target Group
+    MaxLength: 32
+
+  HealthCheckPath:
+    Type: String
+    Default: "/health"
+    Description: Health check path for the target group
+
+  ServicePathPattern:
+    Type: String
+    Default: "/*"
+    Description: URL path pattern for routing (e.g., /api/*)
+
+  ServiceHeaderValue:
+    Type: String
+    Description: Host header value for routing (e.g., api.example.com)
+
+  ListenerRulePriority:
+    Type: Number
+    Default: 100
+    MinValue: 1
+    MaxValue: 50000
+    Description: Priority for the listener rule (must be unique per listener)
+
+  # Auto Scaling
+  MinCapacity:
+    Type: Number
+    Default: 1
+    MinValue: 0
+    Description: Minimum number of tasks
+
+  MaxCapacity:
+    Type: Number
+    Default: 10
+    MinValue: 1
+    Description: Maximum number of tasks
+
+  TargetValue:
+    Type: Number
+    Default: 70
+    Description: Target CPU/Memory utilization percentage for scaling
+
+  ScaleInCooldown:
+    Type: Number
+    Default: 300
+    Description: Cooldown (seconds) before scaling in
+
+  ScaleOutCooldown:
+    Type: Number
+    Default: 60
+    Description: Cooldown (seconds) before scaling out
+
+  # Monitoring
+  CustomAlarmName:
+    Type: String
+    Description: Prefix for CloudWatch alarm names
+
+  SNSARN:
+    Type: String
+    Description: SNS Topic ARN for alarm notifications
+
+Resources:
+  # ECR Repository
+  ECRStack:
+    Type: AWS::CloudFormation::Stack
+    Properties:
+      TemplateURL: !Sub "https://${TemplateS3Bucket}.s3.${AWS::Region}.amazonaws.com/${TemplateS3Prefix}/ecr.yaml"
+      Parameters:
+        RepositoryName: !Ref RepositoryName
+      Tags:
+        - Key: Component
+          Value: ECR
+
+  # ECS Task Definition
+  TaskDefinitionStack:
+    Type: AWS::CloudFormation::Stack
+    Properties:
+      TemplateURL: !Sub "https://${TemplateS3Bucket}.s3.${AWS::Region}.amazonaws.com/${TemplateS3Prefix}/task-definition.yaml"
+      Parameters:
+        ServiceName: !Ref ServiceName
+        ServiceCPU: !Ref ServiceCPU
+        ServiceMemory: !Ref ServiceMemory
+        ContainerPort: !Ref ContainerPort
+        RepositoryName: !Ref RepositoryName
+        TaskRoleArn: !Ref TaskRoleArn
+        ExecutionRoleArn: !Ref ExecutionRoleArn
+        EnvFileS3Arn: !Ref EnvFileS3Arn
+        CustomImage: !Ref CustomImage
+      Tags:
+        - Key: Component
+          Value: TaskDefinition
+
+  # ALB Target Group
+  TargetGroupStack:
+    Type: AWS::CloudFormation::Stack
+    Properties:
+      TemplateURL: !Sub "https://${TemplateS3Bucket}.s3.${AWS::Region}.amazonaws.com/${TemplateS3Prefix}/alb-target-group.yaml"
+      Parameters:
+        TargetGroupName: !Ref TargetGroupName
+        VpcId: !Ref VpcId
+        HealthCheckPath: !Ref HealthCheckPath
+      Tags:
+        - Key: Component
+          Value: TargetGroup
+
+  # ALB Listener Rule
+  ListenerRuleStack:
+    Type: AWS::CloudFormation::Stack
+    Properties:
+      TemplateURL: !Sub "https://${TemplateS3Bucket}.s3.${AWS::Region}.amazonaws.com/${TemplateS3Prefix}/alb-listener-rule.yaml"
+      Parameters:
+        Existing443ListenerArn: !Ref Existing443ListenerArn
+        TargetGroupArn: !GetAtt TargetGroupStack.Outputs.TargetGroupArn
+        ServicePathPattern: !Ref ServicePathPattern
+        ServiceHeaderValue: !Ref ServiceHeaderValue
+        Priority: !Ref ListenerRulePriority
+      Tags:
+        - Key: Component
+          Value: ListenerRule
+
+  # ECS Service
+  ECSServiceStack:
+    Type: AWS::CloudFormation::Stack
+    Properties:
+      TemplateURL: !Sub "https://${TemplateS3Bucket}.s3.${AWS::Region}.amazonaws.com/${TemplateS3Prefix}/ecs-service.yaml"
+      Parameters:
+        ClusterName: !Ref ClusterName
+        TaskDefinition: !GetAtt TaskDefinitionStack.Outputs.TaskDefinitionArn
+        ServiceName: !Ref ServiceName
+        ContainerPort: !Ref ContainerPort
+        TargetGroup: !GetAtt TargetGroupStack.Outputs.TargetGroupArn
+        Subnet1: !Ref Subnet1
+        Subnet2: !Ref Subnet2
+        SecurityGroup: !Ref SecurityGroup
+        DesiredCount: !Ref DesiredCount
+      Tags:
+        - Key: Component
+          Value: ECSService
+
+  # ECS Auto Scaling
+  AutoScalingStack:
+    Type: AWS::CloudFormation::Stack
+    DependsOn: ECSServiceStack
+    Properties:
+      TemplateURL: !Sub "https://${TemplateS3Bucket}.s3.${AWS::Region}.amazonaws.com/${TemplateS3Prefix}/ecs-autoscaling.yaml"
+      Parameters:
+        ClusterName: !Ref ClusterName
+        ServiceName: !Ref ServiceName
+        IAMRoleArn: !Ref AutoScalingRoleArn
+        MinCapacity: !Ref MinCapacity
+        MaxCapacity: !Ref MaxCapacity
+        TargetValue: !Ref TargetValue
+        ScaleInCooldown: !Ref ScaleInCooldown
+        ScaleOutCooldown: !Ref ScaleOutCooldown
+      Tags:
+        - Key: Component
+          Value: AutoScaling
+
+  # CloudWatch Alarms
+  CloudWatchAlarmsStack:
+    Type: AWS::CloudFormation::Stack
+    DependsOn: ECSServiceStack
+    Properties:
+      TemplateURL: !Sub "https://${TemplateS3Bucket}.s3.${AWS::Region}.amazonaws.com/${TemplateS3Prefix}/cloudwatch-alarms.yaml"
+      Parameters:
+        ClusterName: !Ref ClusterName
+        ServiceName: !Ref ServiceName
+        CustomAlarmName: !Ref CustomAlarmName
+        SNSARN: !Ref SNSARN
+      Tags:
+        - Key: Component
+          Value: Monitoring
+
+Outputs:
+  ECRRepositoryUri:
+    Description: ECR Repository URI
+    Value: !GetAtt ECRStack.Outputs.RepositoryUri
+    Export:
+      Name: !Sub "${AWS::StackName}-ECRRepositoryUri"
+
+  ECRRepositoryArn:
+    Description: ECR Repository ARN
+    Value: !GetAtt ECRStack.Outputs.RepositoryArn
+    Export:
+      Name: !Sub "${AWS::StackName}-ECRRepositoryArn"
+
+  TaskDefinitionArn:
+    Description: ECS Task Definition ARN
+    Value: !GetAtt TaskDefinitionStack.Outputs.TaskDefinitionArn
+    Export:
+      Name: !Sub "${AWS::StackName}-TaskDefinitionArn"
+
+  TargetGroupArn:
+    Description: ALB Target Group ARN
+    Value: !GetAtt TargetGroupStack.Outputs.TargetGroupArn
+    Export:
+      Name: !Sub "${AWS::StackName}-TargetGroupArn"
+
+  ECSServiceName:
+    Description: ECS Service Name
+    Value: !GetAtt ECSServiceStack.Outputs.ECSServiceName
+    Export:
+      Name: !Sub "${AWS::StackName}-ECSServiceName"
+
+  ScalingTargetResourceId:
+    Description: Auto Scaling Target Resource ID
+    Value: !GetAtt AutoScalingStack.Outputs.ScalingTargetResourceId
+    Export:
+      Name: !Sub "${AWS::StackName}-ScalingTargetResourceId"

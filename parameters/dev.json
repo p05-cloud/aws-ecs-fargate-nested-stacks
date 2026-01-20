@@ -1,0 +1,40 @@
+{
+  "Parameters": [
+    { "ParameterKey": "TemplateS3Bucket", "ParameterValue": "YOUR-TEMPLATES-BUCKET" },
+    { "ParameterKey": "TemplateS3Prefix", "ParameterValue": "templates/nested" },
+    { "ParameterKey": "ClusterName", "ParameterValue": "dev-cluster" },
+    { "ParameterKey": "ServiceName", "ParameterValue": "my-service" },
+    { "ParameterKey": "ServiceCPU", "ParameterValue": "256" },
+    { "ParameterKey": "ServiceMemory", "ParameterValue": "512" },
+    { "ParameterKey": "ContainerPort", "ParameterValue": "8080" },
+    { "ParameterKey": "DesiredCount", "ParameterValue": "1" },
+    { "ParameterKey": "RepositoryName", "ParameterValue": "my-service" },
+    { "ParameterKey": "CustomImage", "ParameterValue": "" },
+    { "ParameterKey": "EnvFileS3Arn", "ParameterValue": "" },
+    { "ParameterKey": "TaskRoleArn", "ParameterValue": "arn:aws:iam::ACCOUNT_ID:role/ecsTaskRole" },
+    { "ParameterKey": "ExecutionRoleArn", "ParameterValue": "arn:aws:iam::ACCOUNT_ID:role/ecsTaskExecutionRole" },
+    { "ParameterKey": "AutoScalingRoleArn", "ParameterValue": "arn:aws:iam::ACCOUNT_ID:role/ecsAutoScalingRole" },
+    { "ParameterKey": "VpcId", "ParameterValue": "vpc-xxxxxxxxx" },
+    { "ParameterKey": "Subnet1", "ParameterValue": "subnet-xxxxxxxxx" },
+    { "ParameterKey": "Subnet2", "ParameterValue": "subnet-yyyyyyyyy" },
+    { "ParameterKey": "SecurityGroup", "ParameterValue": "sg-xxxxxxxxx" },
+    { "ParameterKey": "Existing443ListenerArn", "ParameterValue": "arn:aws:elasticloadbalancing:REGION:ACCOUNT_ID:listener/app/ALB_NAME/xxx/yyy" },
+    { "ParameterKey": "TargetGroupName", "ParameterValue": "my-service-dev-tg" },
+    { "ParameterKey": "HealthCheckPath", "ParameterValue": "/health" },
+    { "ParameterKey": "ServicePathPattern", "ParameterValue": "/*" },
+    { "ParameterKey": "ServiceHeaderValue", "ParameterValue": "api-dev.example.com" },
+    { "ParameterKey": "ListenerRulePriority", "ParameterValue": "100" },
+    { "ParameterKey": "MinCapacity", "ParameterValue": "1" },
+    { "ParameterKey": "MaxCapacity", "ParameterValue": "3" },
+    { "ParameterKey": "TargetValue", "ParameterValue": "70" },
+    { "ParameterKey": "ScaleInCooldown", "ParameterValue": "300" },
+    { "ParameterKey": "ScaleOutCooldown", "ParameterValue": "60" },
+    { "ParameterKey": "CustomAlarmName", "ParameterValue": "dev" },
+    { "ParameterKey": "SNSARN", "ParameterValue": "arn:aws:sns:REGION:ACCOUNT_ID:dev-alerts" }
+  ],
+  "Tags": [
+    { "Key": "Environment", "Value": "dev" },
+    { "Key": "Project", "Value": "my-project" },
+    { "Key": "ManagedBy", "Value": "CloudFormation" }
+  ]
+}

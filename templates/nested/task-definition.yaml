@@ -1,0 +1,123 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: ECS Task Definition with CloudWatch Logs integration
+
+Parameters:
+  ServiceName:
+    Type: String
+    Description: Name of the service (used as task family and container name)
+
+  ServiceCPU:
+    Type: String
+    AllowedValues: ["256", "512", "1024", "2048", "4096"]
+    Description: CPU units for the task (1024 = 1 vCPU)
+
+  ServiceMemory:
+    Type: String
+    AllowedValues: ["512", "1024", "2048", "3072", "4096", "5120", "6144", "7168", "8192"]
+    Description: Memory (MB) for the task
+
+  ContainerPort:
+    Type: Number
+    MinValue: 1
+    MaxValue: 65535
+    Description: Port the container listens on
+
+  RepositoryName:
+    Type: String
+    Description: ECR repository name (used if CustomImage is not provided)
+
+  TaskRoleArn:
+    Type: String
+    Description: IAM role ARN for the task (application permissions)
+
+  ExecutionRoleArn:
+    Type: String
+    Description: IAM role ARN for task execution (ECR pull, CloudWatch logs)
+
+  EnvFileS3Arn:
+    Type: String
+    Default: ""
+    Description: Optional S3 ARN for environment file
+
+  CustomImage:
+    Type: String
+    Default: ""
+    Description: Optional custom container image URI
+
+  LogRetentionDays:
+    Type: Number
+    Default: 30
+    AllowedValues: [1, 3, 5, 7, 14, 30, 60, 90, 120, 150, 180, 365, 400, 545, 731, 1827, 3653]
+    Description: CloudWatch Logs retention period in days
+
+Conditions:
+  UseEnvFile: !Not [!Equals [!Ref EnvFileS3Arn, ""]]
+  UseCustomImage: !Not [!Equals [!Ref CustomImage, ""]]
+
+Resources:
+  LogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub "/ecs/${ServiceName}"
+      RetentionInDays: !Ref LogRetentionDays
+      Tags:
+        - Key: Service
+          Value: !Ref ServiceName
+
+  TaskDefinition:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      Family: !Ref ServiceName
+      Cpu: !Ref ServiceCPU
+      Memory: !Ref ServiceMemory
+      NetworkMode: awsvpc
+      RequiresCompatibilities:
+        - FARGATE
+      RuntimePlatform:
+        OperatingSystemFamily: LINUX
+        CpuArchitecture: X86_64
+      ExecutionRoleArn: !Ref ExecutionRoleArn
+      TaskRoleArn: !Ref TaskRoleArn
+      ContainerDefinitions:
+        - Name: !Ref ServiceName
+          Image: !If
+            - UseCustomImage
+            - !Ref CustomImage
+            - !Sub "${AWS::AccountId}.dkr.ecr.${AWS::Region}.amazonaws.com/${RepositoryName}:latest"
+          Essential: true
+          PortMappings:
+            - ContainerPort: !Ref ContainerPort
+              Protocol: tcp
+          EnvironmentFiles: !If
+            - UseEnvFile
+            - - Type: s3
+                Value: !Ref EnvFileS3Arn
+            - !Ref AWS::NoValue
+          LogConfiguration:
+            LogDriver: awslogs
+            Options:
+              awslogs-group: !Ref LogGroup
+              awslogs-region: !Ref AWS::Region
+              awslogs-stream-prefix: ecs
+      Tags:
+        - Key: Service
+          Value: !Ref ServiceName
+
+Outputs:
+  TaskDefinitionArn:
+    Description: ECS Task Definition ARN
+    Value: !Ref TaskDefinition
+    Export:
+      Name: !Sub "${AWS::StackName}-TaskDefinitionArn"
+
+  LogGroupName:
+    Description: CloudWatch Log Group Name
+    Value: !Ref LogGroup
+    Export:
+      Name: !Sub "${AWS::StackName}-LogGroupName"
+
+  LogGroupArn:
+    Description: CloudWatch Log Group ARN
+    Value: !GetAtt LogGroup.Arn
+    Export:
+      Name: !Sub "${AWS::StackName}-LogGroupArn"

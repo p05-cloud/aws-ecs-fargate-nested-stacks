@@ -1,0 +1,241 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: CloudWatch Alarms for ECS Service CPU and Memory Utilization
+
+Parameters:
+  ClusterName:
+    Type: String
+    Description: Name of the ECS Cluster
+
+  ServiceName:
+    Type: String
+    Description: Name of the ECS Service
+
+  CustomAlarmName:
+    Type: String
+    Description: Prefix for CloudWatch alarm names
+
+  SNSARN:
+    Type: String
+    Description: SNS Topic ARN for alarm notifications
+
+  MediumThreshold:
+    Type: Number
+    Default: 60
+    MinValue: 1
+    MaxValue: 100
+    Description: Medium severity threshold percentage
+
+  HighThreshold:
+    Type: Number
+    Default: 80
+    MinValue: 1
+    MaxValue: 100
+    Description: High severity threshold percentage
+
+  CriticalThreshold:
+    Type: Number
+    Default: 90
+    MinValue: 1
+    MaxValue: 100
+    Description: Critical severity threshold percentage
+
+  EnableOKActions:
+    Type: String
+    Default: "true"
+    AllowedValues:
+      - "true"
+      - "false"
+    Description: Send notification when alarm returns to OK
+
+Conditions:
+  OKActionsEnabled: !Equals [!Ref EnableOKActions, "true"]
+
+Resources:
+  # CPU Utilization Alarms
+  MediumCPUAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "${CustomAlarmName}-Medium-CPU-${ServiceName}-Above${MediumThreshold}"
+      AlarmDescription: !Sub "ECS Service CPU Utilization above ${MediumThreshold}% for ${ServiceName}"
+      MetricName: CPUUtilization
+      Namespace: AWS/ECS
+      Statistic: Average
+      Period: 300
+      EvaluationPeriods: 2
+      Threshold: !Ref MediumThreshold
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+      Dimensions:
+        - Name: ClusterName
+          Value: !Ref ClusterName
+        - Name: ServiceName
+          Value: !Ref ServiceName
+      AlarmActions:
+        - !Ref SNSARN
+      OKActions: !If
+        - OKActionsEnabled
+        - - !Ref SNSARN
+        - !Ref AWS::NoValue
+
+  HighCPUAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "${CustomAlarmName}-High-CPU-${ServiceName}-Above${HighThreshold}"
+      AlarmDescription: !Sub "ECS Service CPU Utilization above ${HighThreshold}% for ${ServiceName}"
+      MetricName: CPUUtilization
+      Namespace: AWS/ECS
+      Statistic: Average
+      Period: 180
+      EvaluationPeriods: 2
+      Threshold: !Ref HighThreshold
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+      Dimensions:
+        - Name: ClusterName
+          Value: !Ref ClusterName
+        - Name: ServiceName
+          Value: !Ref ServiceName
+      AlarmActions:
+        - !Ref SNSARN
+      OKActions: !If
+        - OKActionsEnabled
+        - - !Ref SNSARN
+        - !Ref AWS::NoValue
+
+  CriticalCPUAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "${CustomAlarmName}-Critical-CPU-${ServiceName}-Above${CriticalThreshold}"
+      AlarmDescription: !Sub "ECS Service CPU Utilization above ${CriticalThreshold}% for ${ServiceName}"
+      MetricName: CPUUtilization
+      Namespace: AWS/ECS
+      Statistic: Average
+      Period: 60
+      EvaluationPeriods: 2
+      Threshold: !Ref CriticalThreshold
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+      Dimensions:
+        - Name: ClusterName
+          Value: !Ref ClusterName
+        - Name: ServiceName
+          Value: !Ref ServiceName
+      AlarmActions:
+        - !Ref SNSARN
+      OKActions: !If
+        - OKActionsEnabled
+        - - !Ref SNSARN
+        - !Ref AWS::NoValue
+
+  # Memory Utilization Alarms
+  MediumMemoryAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "${CustomAlarmName}-Medium-Memory-${ServiceName}-Above${MediumThreshold}"
+      AlarmDescription: !Sub "ECS Service Memory Utilization above ${MediumThreshold}% for ${ServiceName}"
+      MetricName: MemoryUtilization
+      Namespace: AWS/ECS
+      Statistic: Average
+      Period: 300
+      EvaluationPeriods: 2
+      Threshold: !Ref MediumThreshold
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+      Dimensions:
+        - Name: ClusterName
+          Value: !Ref ClusterName
+        - Name: ServiceName
+          Value: !Ref ServiceName
+      AlarmActions:
+        - !Ref SNSARN
+      OKActions: !If
+        - OKActionsEnabled
+        - - !Ref SNSARN
+        - !Ref AWS::NoValue
+
+  HighMemoryAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "${CustomAlarmName}-High-Memory-${ServiceName}-Above${HighThreshold}"
+      AlarmDescription: !Sub "ECS Service Memory Utilization above ${HighThreshold}% for ${ServiceName}"
+      MetricName: MemoryUtilization
+      Namespace: AWS/ECS
+      Statistic: Average
+      Period: 180
+      EvaluationPeriods: 2
+      Threshold: !Ref HighThreshold
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+      Dimensions:
+        - Name: ClusterName
+          Value: !Ref ClusterName
+        - Name: ServiceName
+          Value: !Ref ServiceName
+      AlarmActions:
+        - !Ref SNSARN
+      OKActions: !If
+        - OKActionsEnabled
+        - - !Ref SNSARN
+        - !Ref AWS::NoValue
+
+  CriticalMemoryAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "${CustomAlarmName}-Critical-Memory-${ServiceName}-Above${CriticalThreshold}"
+      AlarmDescription: !Sub "ECS Service Memory Utilization above ${CriticalThreshold}% for ${ServiceName}"
+      MetricName: MemoryUtilization
+      Namespace: AWS/ECS
+      Statistic: Average
+      Period: 60
+      EvaluationPeriods: 2
+      Threshold: !Ref CriticalThreshold
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+      Dimensions:
+        - Name: ClusterName
+          Value: !Ref ClusterName
+        - Name: ServiceName
+          Value: !Ref ServiceName
+      AlarmActions:
+        - !Ref SNSARN
+      OKActions: !If
+        - OKActionsEnabled
+        - - !Ref SNSARN
+        - !Ref AWS::NoValue
+
+Outputs:
+  MediumCPUAlarmArn:
+    Description: ARN of Medium CPU Alarm
+    Value: !GetAtt MediumCPUAlarm.Arn
+    Export:
+      Name: !Sub "${AWS::StackName}-MediumCPUAlarmArn"
+
+  HighCPUAlarmArn:
+    Description: ARN of High CPU Alarm
+    Value: !GetAtt HighCPUAlarm.Arn
+    Export:
+      Name: !Sub "${AWS::StackName}-HighCPUAlarmArn"
+
+  CriticalCPUAlarmArn:
+    Description: ARN of Critical CPU Alarm
+    Value: !GetAtt CriticalCPUAlarm.Arn
+    Export:
+      Name: !Sub "${AWS::StackName}-CriticalCPUAlarmArn"
+
+  MediumMemoryAlarmArn:
+    Description: ARN of Medium Memory Alarm
+    Value: !GetAtt MediumMemoryAlarm.Arn
+    Export:
+      Name: !Sub "${AWS::StackName}-MediumMemoryAlarmArn"
+
+  HighMemoryAlarmArn:
+    Description: ARN of High Memory Alarm
+    Value: !GetAtt HighMemoryAlarm.Arn
+    Export:
+      Name: !Sub "${AWS::StackName}-HighMemoryAlarmArn"
+
+  CriticalMemoryAlarmArn:
+    Description: ARN of Critical Memory Alarm
+    Value: !GetAtt CriticalMemoryAlarm.Arn
+    Export:
+      Name: !Sub "${AWS::StackName}-CriticalMemoryAlarmArn"

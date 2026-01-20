@@ -1,0 +1,115 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: ECS Service Auto Scaling with CPU and Memory target tracking
+
+Parameters:
+  ClusterName:
+    Type: String
+    Description: Name of the ECS Cluster
+
+  ServiceName:
+    Type: String
+    Description: Name of the ECS Service
+
+  IAMRoleArn:
+    Type: String
+    Description: ARN of IAM Role for Application Auto Scaling
+
+  MinCapacity:
+    Type: Number
+    Default: 1
+    MinValue: 0
+    Description: Minimum number of tasks
+
+  MaxCapacity:
+    Type: Number
+    Default: 10
+    MinValue: 1
+    Description: Maximum number of tasks
+
+  TargetValue:
+    Type: Number
+    Default: 70
+    MinValue: 1
+    MaxValue: 100
+    Description: Target CPU/Memory utilization percentage
+
+  ScaleInCooldown:
+    Type: Number
+    Default: 300
+    MinValue: 0
+    Description: Cooldown (seconds) before scale-in
+
+  ScaleOutCooldown:
+    Type: Number
+    Default: 60
+    MinValue: 0
+    Description: Cooldown (seconds) before scale-out
+
+  DisableScaleIn:
+    Type: String
+    Default: "false"
+    AllowedValues:
+      - "true"
+      - "false"
+    Description: Disable scale-in actions
+
+Conditions:
+  ScaleInDisabled: !Equals [!Ref DisableScaleIn, "true"]
+
+Resources:
+  ScalableTarget:
+    Type: AWS::ApplicationAutoScaling::ScalableTarget
+    Properties:
+      MaxCapacity: !Ref MaxCapacity
+      MinCapacity: !Ref MinCapacity
+      ResourceId: !Sub "service/${ClusterName}/${ServiceName}"
+      RoleARN: !Ref IAMRoleArn
+      ScalableDimension: ecs:service:DesiredCount
+      ServiceNamespace: ecs
+
+  CPUScalingPolicy:
+    Type: AWS::ApplicationAutoScaling::ScalingPolicy
+    Properties:
+      PolicyName: !Sub "${ServiceName}-cpu-scaling"
+      PolicyType: TargetTrackingScaling
+      ScalingTargetId: !Ref ScalableTarget
+      TargetTrackingScalingPolicyConfiguration:
+        PredefinedMetricSpecification:
+          PredefinedMetricType: ECSServiceAverageCPUUtilization
+        TargetValue: !Ref TargetValue
+        ScaleInCooldown: !Ref ScaleInCooldown
+        ScaleOutCooldown: !Ref ScaleOutCooldown
+        DisableScaleIn: !If [ScaleInDisabled, true, false]
+
+  MemoryScalingPolicy:
+    Type: AWS::ApplicationAutoScaling::ScalingPolicy
+    Properties:
+      PolicyName: !Sub "${ServiceName}-memory-scaling"
+      PolicyType: TargetTrackingScaling
+      ScalingTargetId: !Ref ScalableTarget
+      TargetTrackingScalingPolicyConfiguration:
+        PredefinedMetricSpecification:
+          PredefinedMetricType: ECSServiceAverageMemoryUtilization
+        TargetValue: !Ref TargetValue
+        ScaleInCooldown: !Ref ScaleInCooldown
+        ScaleOutCooldown: !Ref ScaleOutCooldown
+        DisableScaleIn: !If [ScaleInDisabled, true, false]
+
+Outputs:
+  ScalingTargetResourceId:
+    Description: Resource ID of the scalable target
+    Value: !Sub "service/${ClusterName}/${ServiceName}"
+    Export:
+      Name: !Sub "${AWS::StackName}-ScalingTargetResourceId"
+
+  CPUScalingPolicyArn:
+    Description: ARN of the CPU scaling policy
+    Value: !Ref CPUScalingPolicy
+    Export:
+      Name: !Sub "${AWS::StackName}-CPUScalingPolicyArn"
+
+  MemoryScalingPolicyArn:
+    Description: ARN of the Memory scaling policy
+    Value: !Ref MemoryScalingPolicy
+    Export:
+      Name: !Sub "${AWS::StackName}-MemoryScalingPolicyArn"

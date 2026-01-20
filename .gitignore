@@ -1,0 +1,39 @@
+# OS
+.DS_Store
+Thumbs.db
+
+# Editors
+*.swp
+*.swo
+.idea/
+.vscode/
+
+# Python
+__pycache__/
+*.pyc
+venv/
+.env
+
+# AWS
+.aws-sam/
+packaged-*.yaml
+
+# Secrets - NEVER commit
+*.pem
+*.key
+*credentials*
+*secret*
+.env.local
+
+# Real parameter files (keep examples)
+parameters/*-real.json
+parameters/my-*.json
+
+# Logs
+*.log
+logs/
+
+# Temp
+tmp/
+*.tmp
+*.bak
